@@ -6,10 +6,10 @@ Everything secret stays off GitHub: `deploy/.env`, the backups, the logos, the A
 
 ## 1. The server
 
-- **A rented cloud server** (recommended): Ubuntu 24.04, 2 CPUs, 4 GB memory, 80 GB disk is plenty for the four companies. Any provider works; pick one with a data centre close to Malawi (South Africa or Europe).
+- **A small rented cloud server** (recommended): Ubuntu 24.04, 1 to 2 CPUs, 2 GB memory and 40 GB disk is enough for the four companies. Any provider works, for example Hetzner (about €5 a month) or DigitalOcean or Vultr (both have a Johannesburg location). There's no need for a big plan.
 - **Or a computer in the office**: the same steps work, but it needs a fixed public internet address, ports 80 and 443 opened on the router, power backup, and someone to keep it on. Phones in the field reach it over the internet either way.
 
-Buy a domain (or use one the client has) and add a DNS **A record**, for example `sales.yourdomain.com`, pointing at the server's internet address. Wait until `ping sales.yourdomain.com` shows that address.
+Use the client's existing website domain (a subdomain costs nothing; buy one only if they have none) and add a DNS **A record**, for example `sales.yourdomain.com`, pointing at the server's internet address. Wait until `ping sales.yourdomain.com` shows that address.
 
 ## 2. Start the app on the server
 
