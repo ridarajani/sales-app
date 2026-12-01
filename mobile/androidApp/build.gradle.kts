@@ -81,12 +81,17 @@ base {
 }
 
 // A release build must know the live https address and have its signing key, or it stops here.
+// Plain values only inside doFirst: Gradle's configuration cache can't store the build script itself.
+val releaseUrlIsHttps = liveApiUrl.startsWith("https://")
+val releaseKeyIsSet = keystore.getProperty("storeFile") != null
 tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    val urlOk = releaseUrlIsHttps
+    val keyOk = releaseKeyIsSet
     doFirst {
-        require(liveApiUrl.startsWith("https://")) {
+        require(urlOk) {
             "Set salesApiUrl=https://your-live-address in mobile/local.properties before building a release."
         }
-        require(keystore.getProperty("storeFile") != null) {
+        require(keyOk) {
             "Put the signing key details in mobile/keystore.properties (see keystore.properties.example)."
         }
     }
