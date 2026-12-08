@@ -61,7 +61,7 @@
     <string name="company_tpin">TPIN</string>
     <string name="company_tpin_note">Tax number, 6 to 12 digits.</string>
     <string name="company_vat">VAT rate %</string>
-    <string name="company_vat_note">For example 16.5</string>
+    <string name="company_vat_note">For example 17.5</string>
     <string name="company_phone">Phone number</string>
     <string name="company_email">Email</string>
     <string name="company_address">Address</string>
