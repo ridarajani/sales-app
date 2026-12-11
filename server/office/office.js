@@ -129,6 +129,7 @@ function signedOut() {
   state.token = null;
   state.me = null;
   state.catalogue = state.customers = state.products = null;
+  state.topSearch = null;
   try {
     localStorage.removeItem(TOKEN_KEY);
   } catch {}
@@ -183,7 +184,7 @@ function signInPage(root) {
 
 // The menu, in sections. Each link: address, words, icon.
 function navSections() {
-  const overview = [['#/', 'Dashboard', 'home'], ['#/alerts', 'Alerts', 'bell'], ['#/search', 'Search', 'search']];
+  const overview = [['#/', 'Dashboard', 'home'], ['#/alerts', 'Alerts', 'bell']];
   if (state.catalogue?.groups.length) overview.push(['#/reports', 'Reports', 'chart']);
   const lists = [['#/customers', 'Customers', 'store'], ['#/products', 'Products', 'box'], ['#/vehicles', 'Vehicles', 'truck']];
   if (STAFF_VIEWERS.includes(state.me.role)) lists.push(['#/staff', 'Staff', 'users']);
@@ -233,7 +234,33 @@ function shell(root, active, content) {
   nav.addEventListener('click', (e) => {
     if (e.target.closest('a')) app.classList.remove('menu-open');
   });
-  const top = h('header', { class: 'topbar' }, menu, h('div', { class: 'brand' }, h('span', { class: 'brand-mark', 'aria-hidden': 'true' }, 'S'), h('span', {}, 'Sales Office')), avatar(state.me.name));
+  // One search box at the top of every page. Typing on another page opens the search page.
+  const onSearch = location.hash.startsWith('#/search');
+  const find = h('input', {
+    type: 'search',
+    id: 'top-search',
+    placeholder: 'Search shops, orders, invoices, products…',
+    'aria-label': 'Search everything',
+    autocomplete: 'off',
+    value: onSearch ? new URLSearchParams(location.hash.split('?')[1] ?? '').get('q') ?? '' : '',
+  });
+  if (!onSearch) {
+    find.addEventListener('input', () => {
+      if (find.value.trim()) location.hash = `#/search?${new URLSearchParams({ q: find.value })}`;
+    });
+  }
+  find.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') find.blur();
+  });
+  state.topSearch = find;
+  const top = h(
+    'header',
+    { class: 'topbar' },
+    menu,
+    h('div', { class: 'brand' }, h('span', { class: 'brand-mark', 'aria-hidden': 'true' }, 'S')),
+    h('div', { class: 'searchbox top' }, icon('search'), find, h('kbd', { class: 'hint', 'aria-hidden': 'true' }, '/')),
+    h('span', { class: 'top-avatar' }, avatar(state.me.name)),
+  );
   app.append(nav, scrim, h('div', { class: 'content' }, top, h('main', {}, content)));
   root.replaceChildren(app);
 }
@@ -529,48 +556,87 @@ async function alertsPage(main) {
 
 // ---- Search ----
 
-async function searchPage(main, params) {
+// Where each kind of search result opens, and its icon.
+const SEARCH_ICONS = { customers: 'store', orders: 'file', invoices: 'money', loadingPlans: 'truck', trips: 'truck', returns: 'back', products: 'box', staff: 'users' };
+const SEARCH_EXAMPLES = ['Shop name', 'Phone number', 'Order number', 'Invoice number', 'Vehicle plate', 'Product code'];
+
+async function searchPage(main) {
   const cat = await catalogue();
   const canLedger = cat.groups.some((g) => g.reports.some((r) => r.key === 'customer-ledger'));
-  const box = h('input', { type: 'search', placeholder: 'Type a shop name, phone, order, invoice, vehicle or product', 'aria-label': 'Search', value: params.get('q') ?? '' });
+  const box = state.topSearch;
   const error = h('p', { class: 'error', role: 'alert' });
-  const body = h('div');
+  const body = h('div', { 'aria-live': 'polite' });
   let timer;
   let asked = 0;
+  const intro = () =>
+    h(
+      'div',
+      { class: 'search-intro' },
+      h('span', { class: 'empty-icon' }, icon('search')),
+      h('div', { class: 'title' }, 'Search everything'),
+      h('div', { class: 'muted' }, 'Type at least 2 letters in the search box at the top. You can look for:'),
+      h('div', { class: 'examples' }, SEARCH_EXAMPLES.map((t) => h('span', { class: 'example' }, t))),
+    );
   const draw = async () => {
     const text = box.value.trim();
     history.replaceState(null, '', `#/search${text ? `?${new URLSearchParams({ q: text })}` : ''}`);
     error.textContent = '';
-    if (text.length < 2) return body.replaceChildren(h('p', { class: 'muted' }, 'Type at least 2 letters.'));
+    if (text.length < 2) return body.replaceChildren(intro());
     const mine = ++asked;
+    body.classList.add('busy');
     try {
       const r = await api(`/search?${new URLSearchParams({ q: text })}`);
       if (mine !== asked) return;
+      const total = r.groups.reduce((n, g) => n + g.count, 0);
       body.replaceChildren(
         ...(r.groups.length === 0
-          ? [emptyState('search', 'Nothing found', 'Try fewer letters.')]
-          : r.groups.flatMap((g) => [
-              h('h2', {}, g.title, ' ', h('span', { class: 'muted' }, g.count > g.items.length ? `${g.items.length} of ${money(g.count)}` : money(g.count))),
-              h(
-                'div',
-                { class: 'cards' },
-                g.items.map((it) => {
-                  const href = g.key === 'customers' && canLedger ? `#/report/customer-ledger?${new URLSearchParams({ customer: it.id })}` : null;
-                  return h(href ? 'a' : 'div', { class: href ? 'card link' : 'card', ...(href ? { href } : {}) }, h('div', { class: 'card-text' }, h('div', { class: 'title' }, it.title), h('div', { class: 'sub' }, it.detail)), href ? icon('arrow') : null);
-                }),
+          ? [emptyState('search', `Nothing found for “${text}”`, 'Check the spelling, or try fewer letters.')]
+          : [
+              h('p', { class: 'muted result-count' }, `${money(total)} ${total === 1 ? 'result' : 'results'} for “${text}”`),
+              ...r.groups.map((g) =>
+                h(
+                  'section',
+                  { class: 'result-group' },
+                  h(
+                    'div',
+                    { class: 'result-head' },
+                    h('span', { class: 'chip' }, icon(SEARCH_ICONS[g.key] ?? 'search')),
+                    h('span', { class: 'result-title' }, g.title),
+                    h('span', { class: 'pill' }, g.count > g.items.length ? `${g.items.length} of ${money(g.count)}` : money(g.count)),
+                  ),
+                  h(
+                    'div',
+                    { class: 'result-list' },
+                    g.items.map((it) => {
+                      const href = g.key === 'customers' && canLedger ? `#/report/customer-ledger?${new URLSearchParams({ customer: it.id })}` : null;
+                      return h(
+                        href ? 'a' : 'div',
+                        { class: 'result', ...(href ? { href } : {}) },
+                        g.key === 'customers' || g.key === 'staff' ? avatar(it.title) : null,
+                        h('div', { class: 'card-text' }, h('div', { class: 'title' }, it.title), h('div', { class: 'sub' }, it.detail)),
+                        href ? h('span', { class: 'result-go' }, 'Ledger', icon('arrow')) : null,
+                      );
+                    }),
+                  ),
+                ),
               ),
-            ])),
+            ]),
       );
     } catch (err) {
       error.textContent = err.message;
+    } finally {
+      if (mine === asked) body.classList.remove('busy');
     }
   };
   box.addEventListener('input', () => {
     clearTimeout(timer);
     timer = setTimeout(draw, 250);
   });
-  main.append(pageHead({ title: 'Search', sub: 'Find a shop, phone, order, invoice, vehicle or product.' }), h('div', { class: 'searchbox big' }, icon('search'), box), error, body);
-  setTimeout(() => box.focus());
+  main.append(pageHead({ title: 'Search', sub: 'Results update as you type.' }), error, body);
+  setTimeout(() => {
+    box.focus();
+    box.setSelectionRange(box.value.length, box.value.length);
+  });
   return draw();
 }
 
@@ -1002,7 +1068,7 @@ async function render() {
   try {
     if (report) await reportPage(page, report[1], new URLSearchParams(search ?? ''));
     else if (unread) await unreadPage(page, unread[1]);
-    else if (path === '#/search') await searchPage(page, new URLSearchParams(search ?? ''));
+    else if (path === '#/search') await searchPage(page);
     else if (path === '#/import' && myImports().length) importPage(page, new URLSearchParams(search ?? ''));
     else await (PAGES[path] ?? dashboardPage)(page);
   } catch (err) {
@@ -1015,4 +1081,9 @@ try {
   state.token = localStorage.getItem(TOKEN_KEY);
 } catch {}
 window.addEventListener('hashchange', render);
+window.addEventListener('keydown', (e) => {
+  if (e.key !== '/' || !state.topSearch || /^(input|select|textarea)$/i.test(e.target.tagName)) return;
+  e.preventDefault();
+  state.topSearch.focus();
+});
 render();
