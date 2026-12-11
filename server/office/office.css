@@ -118,10 +118,50 @@ a.card:hover { border-color: var(--accent); }
 
 /* Import from Excel */
 .alert.good { border-left-color: var(--good); }
-.choices { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
-.choices .button.chosen { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
-.steps { margin: 12px 0 0; padding-left: 20px; }
-input[type=file] { padding: 9px 12px; }
+.alert .grow { flex: 1; }
+.alert-icon { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--gold-soft); color: var(--gold); }
+.alert.good .alert-icon { background: var(--good-soft); color: var(--good); }
+.alert.bad .alert-icon { background: var(--bad-soft); color: var(--bad); }
+.icon { width: 18px; height: 18px; flex: none; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); border: 0; }
+a.button.primary { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
+button.wide { min-height: 48px; min-width: 220px; }
+
+.lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-bottom: 16px; }
+.list { display: flex; gap: 12px; align-items: flex-start; padding: 14px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; color: var(--ink); text-decoration: none; transition: border-color .15s, background .15s; }
+.list:hover { border-color: var(--accent); }
+.list.on { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.list-num { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; font-size: 13px; font-weight: 700; background: var(--gold-soft); color: var(--gold); }
+.list.on .list-num { background: var(--accent); color: var(--accent-ink); }
+.list-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.list-title { font-weight: 600; }
+.list.on .list-title { color: var(--accent); }
+.list-sub { font-size: 13px; color: var(--muted); }
+
+.card.import { padding: 20px 24px; }
+.import-title { margin: 0 0 4px; font-size: 18px; color: var(--ink); text-transform: none; letter-spacing: 0; }
+.stepper { list-style: none; margin: 16px 0 0; padding: 0; }
+.step { position: relative; display: flex; gap: 16px; padding-bottom: 24px; }
+.step:last-child { padding-bottom: 0; }
+.step:not(:last-child)::before { content: ''; position: absolute; left: 15px; top: 36px; bottom: 4px; width: 2px; background: var(--line); }
+.step-num { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; font-weight: 700; background: var(--accent); color: var(--accent-ink); }
+.step-body { flex: 1; min-width: 0; padding-top: 4px; }
+.step-title { font-weight: 600; font-size: 16px; }
+.step .actions { margin: 12px 0 0; }
+.step .alert { margin-top: 12px; }
+.step .table-wrap { margin-top: 12px; max-height: 50vh; }
+
+.drop { display: flex; align-items: center; gap: 14px; margin: 12px 0 0; padding: 18px; min-height: 76px; cursor: pointer; text-transform: none; letter-spacing: 0; font-size: 15px; color: var(--ink); background: var(--bg); border: 2px dashed var(--line); border-radius: 14px; transition: border-color .15s, background .15s; }
+.drop:hover, .drop.over, #import-file:focus-visible + .drop { border-color: var(--accent); background: var(--accent-soft); }
+.drop.has-file { border-style: solid; border-color: var(--good); background: var(--good-soft); }
+.drop-icon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--card); color: var(--accent); border: 1px solid var(--line); }
+.drop.has-file .drop-icon { color: var(--good); }
+.drop-icon .icon { width: 22px; height: 22px; }
+.drop-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.drop-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drop-sub { font-size: 13px; color: var(--muted); }
+.problems { margin: 0; padding-left: 18px; }
+.problems li + li { margin-top: 2px; }
 
 /* Unread trip sales */
 .fact { margin-bottom: 8px; }
