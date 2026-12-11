@@ -718,18 +718,34 @@ async function sendFile(path, file) {
 }
 
 const rowsText = (n) => `${money(n)} ${n === 1 ? 'row' : 'rows'}`;
+const sizeText = (bytes) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
+const isExcel = (f) => /\.xlsx$/i.test(f.name);
+
+// A small outline icon. Each entry is a list of SVG path strings on a 24 x 24 grid.
+const ICONS = {
+  download: ['M12 4v11', 'M7 10l5 5 5-5', 'M5 20h14'],
+  upload: ['M12 16V5', 'M7 10l5-5 5 5', 'M5 20h14'],
+  file: ['M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z', 'M14 3v5h5', 'M9 13l2 2 4-4'],
+  check: ['M5 12l5 5 9-10'],
+  alert: ['M12 8v5', 'M12 16.5v.5', 'M10.3 3.9L2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z'],
+};
+const icon = (name) =>
+  svg('svg', { viewBox: '0 0 24 24', class: 'icon', 'aria-hidden': 'true', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, ...ICONS[name].map((d) => svg('path', { d })));
 
 function importPage(main, params) {
   const mine = myImports();
   const chosen = mine.find((i) => i.kind === params.get('kind')) ?? mine[0];
+  const next = mine[mine.indexOf(chosen) + 1];
   const error = h('p', { class: 'error', role: 'alert' });
-  const result = h('div');
-  const file = h('input', { type: 'file', id: 'import-file', accept: '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-  const checkButton = h('button', { class: 'primary', type: 'button' }, 'Check the file');
+  const result = h('div', { class: 'import-result', 'aria-live': 'polite' });
+  const file = h('input', { type: 'file', id: 'import-file', class: 'visually-hidden', accept: '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const checkButton = h('button', { class: 'primary wide', type: 'button', disabled: true }, 'Check the file');
+  let picked = null;
 
-  const template = h('button', { type: 'button' }, 'Download the template');
+  const template = h('button', { type: 'button' }, icon('download'), 'Download the template');
   template.addEventListener('click', async () => {
     error.textContent = '';
+    template.disabled = true;
     try {
       const res = await api(`/import/${chosen.kind}/template`, { raw: true });
       const url = URL.createObjectURL(await res.blob());
@@ -740,95 +756,144 @@ function importPage(main, params) {
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err) {
       error.textContent = err.message;
+    } finally {
+      template.disabled = false;
     }
   });
 
+  // The drop area: click it or drop a file on it. It shows the chosen file once there is one.
+  const drop = h('label', { for: 'import-file', class: 'drop' });
+  const drawDrop = () => {
+    if (picked) {
+      drop.classList.add('has-file');
+      drop.replaceChildren(
+        h('span', { class: 'drop-icon' }, icon('file')),
+        h('span', { class: 'drop-text' }, h('span', { class: 'drop-title' }, picked.name), h('span', { class: 'drop-sub' }, `${sizeText(picked.size)} · Click to choose a different file`)),
+      );
+    } else {
+      drop.classList.remove('has-file');
+      drop.replaceChildren(
+        h('span', { class: 'drop-icon' }, icon('upload')),
+        h('span', { class: 'drop-text' }, h('span', { class: 'drop-title' }, 'Choose the filled Excel file'), h('span', { class: 'drop-sub' }, 'Click here, or drag the file onto this box. Excel (.xlsx) only.')),
+      );
+    }
+    checkButton.disabled = !picked;
+  };
+  const pick = (f) => {
+    error.textContent = '';
+    result.replaceChildren();
+    if (f && !isExcel(f)) {
+      picked = null;
+      error.textContent = 'That is not an Excel file. Please choose the .xlsx file you filled in.';
+    } else picked = f ?? null;
+    drawDrop();
+  };
+  file.addEventListener('change', () => pick(file.files[0]));
+  drop.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    drop.classList.add('over');
+  });
+  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+  drop.addEventListener('drop', (e) => {
+    e.preventDefault();
+    drop.classList.remove('over');
+    pick(e.dataTransfer.files[0]);
+  });
+  drawDrop();
+
+  const banner = (kind, title, sub) =>
+    h('div', { class: `alert ${kind}` }, h('span', { class: 'alert-icon' }, icon(kind === 'bad' ? 'alert' : 'check')), h('div', { class: 'grow' }, h('div', { class: 'title' }, title), sub ? h('div', { class: 'sub' }, sub) : null));
+
   const showSaved = (data) => {
-    result.replaceChildren(
-      h(
-        'div',
-        { class: 'alert good' },
-        h('div', {}, h('div', { class: 'title' }, `${rowsText(data.saved)} saved.`), data.receipts ? h('div', { class: 'sub' }, `Goods received notes: ${data.receipts.join(', ')}`) : null),
-      ),
-    );
+    result.replaceChildren(banner('good', `${rowsText(data.saved)} saved.`, data.receipts ? `Goods received notes: ${data.receipts.join(', ')}` : null));
+    if (next) result.append(h('div', { class: 'actions' }, h('a', { class: 'button primary', href: `#/import?kind=${next.kind}` }, `Next: ${next.title}`)));
     file.value = '';
+    picked = null;
+    drawDrop();
   };
 
   const showReport = (data) => {
     if (data.ok) {
-      const save = h('button', { class: 'primary', type: 'button' }, `Save ${rowsText(data.rows)}`);
+      const save = h('button', { class: 'primary wide', type: 'button' }, `Save ${rowsText(data.rows)}`);
       save.addEventListener('click', async () => {
         error.textContent = '';
         save.disabled = true;
+        save.textContent = 'Saving…';
         try {
-          const saved = await sendFile(`/import/${chosen.kind}/save`, file.files[0]);
+          const saved = await sendFile(`/import/${chosen.kind}/save`, picked);
           if (saved.report) return showReport(saved);
           showSaved(saved);
         } catch (err) {
           error.textContent = err.message;
           save.disabled = false;
+          save.textContent = `Save ${rowsText(data.rows)}`;
         }
       });
-      result.replaceChildren(
-        h('div', { class: 'alert good' }, h('div', {}, h('div', { class: 'title' }, data.rows === 1 ? 'The row looks right.' : `All ${money(data.rows)} rows look right.`), h('div', { class: 'sub' }, 'Nothing is saved until you press Save.'))),
-        h('div', { class: 'actions' }, save),
-      );
+      result.replaceChildren(banner('good', data.rows === 1 ? 'The row looks right.' : `All ${money(data.rows)} rows look right.`, 'Nothing is saved until you press Save.'), h('div', { class: 'actions' }, save));
       return;
     }
     const bad = data.report.filter((r) => r.errors.length);
     result.replaceChildren(
-      h(
-        'div',
-        { class: 'alert bad' },
-        h('div', {}, h('div', { class: 'title' }, `${money(data.rowsWithErrors)} of ${rowsText(data.rows)} ${data.rowsWithErrors === 1 ? 'has' : 'have'} problems. Nothing was saved.`), h('div', { class: 'sub' }, 'Fix these rows in Excel, save the file, then choose it again.')),
-      ),
+      banner('bad', `${money(data.rowsWithErrors)} of ${rowsText(data.rows)} ${data.rowsWithErrors === 1 ? 'has' : 'have'} problems. Nothing was saved.`, 'Fix these rows in Excel, save the file, then choose it again.'),
       h(
         'div',
         { class: 'table-wrap' },
         h(
           'table',
           {},
-          h('thead', {}, h('tr', {}, h('th', { scope: 'col', class: 'num' }, 'Row'), h('th', { scope: 'col' }, 'First column'), h('th', { scope: 'col' }, 'Problems'))),
-          h('tbody', {}, bad.map((r) => h('tr', {}, h('td', { class: 'num' }, r.row), h('td', {}, Object.values(r.values)[0] || ''), h('td', { class: 'wrap' }, r.errors.map((e, i) => [i ? h('br') : null, e]))))),
+          h('thead', {}, h('tr', {}, h('th', { scope: 'col', class: 'num' }, 'Excel row'), h('th', { scope: 'col' }, 'First column'), h('th', { scope: 'col' }, 'What to fix'))),
+          h('tbody', {}, bad.map((r) => h('tr', {}, h('td', { class: 'num' }, r.row), h('td', {}, Object.values(r.values)[0] || ''), h('td', { class: 'wrap' }, h('ul', { class: 'problems' }, r.errors.map((e) => h('li', {}, e))))))),
         ),
       ),
     );
   };
 
-  const check = async () => {
+  checkButton.addEventListener('click', async () => {
     error.textContent = '';
     result.replaceChildren();
-    if (!file.files[0]) {
+    if (!picked) {
       error.textContent = 'Please choose the filled Excel file first.';
       return;
     }
     checkButton.disabled = true;
+    checkButton.textContent = 'Checking…';
     try {
-      showReport(await sendFile(`/import/${chosen.kind}/check`, file.files[0]));
+      showReport(await sendFile(`/import/${chosen.kind}/check`, picked));
     } catch (err) {
       error.textContent = err.message;
     } finally {
-      checkButton.disabled = false;
+      checkButton.disabled = !picked;
+      checkButton.textContent = 'Check the file';
     }
-  };
-  checkButton.addEventListener('click', check);
-  file.addEventListener('change', () => result.replaceChildren());
+  });
+
+  const step = (n, title, sub, ...body) => h('li', { class: 'step' }, h('span', { class: 'step-num', 'aria-hidden': 'true' }, n), h('div', { class: 'step-body' }, h('div', { class: 'step-title' }, title), h('div', { class: 'sub' }, sub), body));
 
   main.append(
-    h('div', { class: 'head' }, h('div', {}, h('h1', {}, 'Import from Excel'), h('div', { class: 'muted' }, 'Add many customers, products, balances or stock at once.'))),
-    h('div', { class: 'choices' }, mine.map((i) => h('a', { href: `#/import?kind=${i.kind}`, class: i === chosen ? 'button chosen' : 'button' }, i.title))),
+    h('div', { class: 'head' }, h('div', {}, h('h1', {}, 'Import from Excel'), h('div', { class: 'muted' }, 'Add many customers, products, balances or stock at once. Do the lists in this order.'))),
     h(
-      'div',
-      { class: 'card' },
-      h('div', { class: 'title' }, chosen.title),
-      h('div', { class: 'sub' }, chosen.sub),
-      h('ol', { class: 'steps' }, h('li', {}, 'Download the template and fill it in. The second sheet says how.'), h('li', {}, 'Choose the filled file and press Check. Nothing is saved yet.'), h('li', {}, 'If every row looks right, press Save.')),
-      h('div', { class: 'actions' }, template),
-      h('label', { for: 'import-file' }, 'Filled Excel file'),
-      file,
-      h('div', { class: 'actions' }, checkButton),
-      error,
-      result,
+      'nav',
+      { class: 'lists', 'aria-label': 'Lists to import' },
+      mine.map((i, n) =>
+        h(
+          'a',
+          { href: `#/import?kind=${i.kind}`, class: i === chosen ? 'list on' : 'list', 'aria-current': i === chosen ? 'page' : null },
+          h('span', { class: 'list-num' }, n + 1),
+          h('span', { class: 'list-text' }, h('span', { class: 'list-title' }, i.title), h('span', { class: 'list-sub' }, i.sub)),
+        ),
+      ),
+    ),
+    h(
+      'section',
+      { class: 'card import' },
+      h('h2', { class: 'import-title' }, chosen.title),
+      h(
+        'ol',
+        { class: 'stepper' },
+        step('1', 'Get the template', 'Fill it in with Excel. The second sheet explains each column.', h('div', { class: 'actions' }, template)),
+        step('2', 'Choose the filled file', 'Nothing is saved yet.', file, drop),
+        step('3', 'Check, then save', 'Every row is checked first. If one is wrong, nothing is saved.', h('div', { class: 'actions' }, checkButton), error, result),
+      ),
     ),
   );
 }
