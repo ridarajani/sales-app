@@ -718,18 +718,38 @@ async function sendFile(path, file) {
 }
 
 const rowsText = (n) => `${money(n)} ${n === 1 ? 'row' : 'rows'}`;
+const sizeText = (bytes) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
+const isExcel = (f) => /\.xlsx$/i.test(f.name);
+
+// Small line icons for the import page, drawn in the text colour.
+function icon(name) {
+  const paths = {
+    download: ['M12 4v11', 'M7 10l5 5 5-5', 'M5 20h14'],
+    upload: ['M12 16V5', 'M7 10l5-5 5 5', 'M5 20h14'],
+    file: ['M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z', 'M14 3v5h5', 'M9 13h6', 'M9 17h6'],
+    check: ['M5 12l5 5 9-10'],
+    alert: ['M12 8v5', 'M12 16.5v.5', 'M10.3 4l-7.4 13a2 2 0 0 0 1.7 3h14.8a2 2 0 0 0 1.7-3L13.7 4a2 2 0 0 0-3.4 0z'],
+  };
+  return svg('svg', { class: 'icon', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, ...paths[name].map((d) => svg('path', { d })));
+}
 
 function importPage(main, params) {
   const mine = myImports();
   const chosen = mine.find((i) => i.kind === params.get('kind')) ?? mine[0];
-  const error = h('p', { class: 'error', role: 'alert' });
-  const result = h('div');
-  const file = h('input', { type: 'file', id: 'import-file', accept: '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-  const checkButton = h('button', { class: 'primary', type: 'button' }, 'Check the file');
+  let picked = null;
 
-  const template = h('button', { type: 'button' }, 'Download the template');
+  const error = h('p', { class: 'error', role: 'alert' });
+  const result = h('div', { class: 'import-result', 'aria-live': 'polite' });
+  const input = h('input', { type: 'file', id: 'import-file', class: 'visually-hidden', accept: '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const checkButton = h('button', { class: 'primary wide', type: 'button', disabled: true }, icon('check'), 'Check the file');
+  const stepFile = h('li', { class: 'step' });
+  const stepCheck = h('li', { class: 'step' });
+
+  // Step 1: the template.
+  const template = h('button', { type: 'button' }, icon('download'), 'Download the template');
   template.addEventListener('click', async () => {
     error.textContent = '';
+    template.disabled = true;
     try {
       const res = await api(`/import/${chosen.kind}/template`, { raw: true });
       const url = URL.createObjectURL(await res.blob());
@@ -740,95 +760,177 @@ function importPage(main, params) {
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err) {
       error.textContent = err.message;
+    } finally {
+      template.disabled = false;
     }
   });
 
+  // Step 2: the drop zone. Click it, or drag the file onto it.
+  const drop = h('label', { for: 'import-file', class: 'drop' });
+  const drawDrop = () => {
+    if (picked) {
+      drop.classList.add('has-file');
+      drop.replaceChildren(
+        h('span', { class: 'drop-icon' }, icon('file')),
+        h('span', { class: 'drop-text' }, h('span', { class: 'drop-name' }, picked.name), h('span', { class: 'sub' }, `${sizeText(picked.size)} · click to choose another file`)),
+      );
+    } else {
+      drop.classList.remove('has-file');
+      drop.replaceChildren(
+        h('span', { class: 'drop-icon' }, icon('upload')),
+        h('span', { class: 'drop-text' }, h('span', { class: 'drop-name' }, 'Drop the filled Excel file here'), h('span', { class: 'sub' }, 'or click to choose it (.xlsx)')),
+      );
+    }
+    stepFile.classList.toggle('done', !!picked);
+    checkButton.disabled = !picked;
+  };
+  const pick = (f) => {
+    error.textContent = '';
+    result.replaceChildren();
+    stepCheck.classList.remove('done');
+    if (f && !isExcel(f)) {
+      error.textContent = 'Please choose an Excel file that ends in .xlsx, like the template.';
+      f = null;
+    }
+    picked = f ?? null;
+    input.value = '';
+    drawDrop();
+  };
+  input.addEventListener('change', () => pick(input.files[0]));
+  for (const ev of ['dragenter', 'dragover']) drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); });
+  for (const ev of ['dragleave', 'drop']) drop.addEventListener(ev, () => drop.classList.remove('over'));
+  drop.addEventListener('drop', (e) => { e.preventDefault(); pick(e.dataTransfer.files[0]); });
+  drawDrop();
+
+  // Step 3: check, then save.
+  const busy = (button, text) => {
+    button.disabled = true;
+    button.replaceChildren(h('span', { class: 'spinner', 'aria-hidden': 'true' }), text);
+  };
+
   const showSaved = (data) => {
+    stepCheck.classList.add('done');
     result.replaceChildren(
       h(
         'div',
-        { class: 'alert good' },
-        h('div', {}, h('div', { class: 'title' }, `${rowsText(data.saved)} saved.`), data.receipts ? h('div', { class: 'sub' }, `Goods received notes: ${data.receipts.join(', ')}`) : null),
+        { class: 'banner good' },
+        h('span', { class: 'banner-icon' }, icon('check')),
+        h('div', {}, h('div', { class: 'title' }, `${rowsText(data.saved)} saved.`), h('div', { class: 'sub' }, data.receipts ? `Goods received notes: ${data.receipts.join(', ')}` : `${chosen.title} are now in the app.`)),
       ),
     );
-    file.value = '';
+    picked = null;
+    drawDrop();
   };
 
   const showReport = (data) => {
     if (data.ok) {
-      const save = h('button', { class: 'primary', type: 'button' }, `Save ${rowsText(data.rows)}`);
+      const save = h('button', { class: 'primary wide', type: 'button' }, `Save ${rowsText(data.rows)}`);
       save.addEventListener('click', async () => {
         error.textContent = '';
-        save.disabled = true;
+        busy(save, 'Saving…');
         try {
-          const saved = await sendFile(`/import/${chosen.kind}/save`, file.files[0]);
+          const saved = await sendFile(`/import/${chosen.kind}/save`, picked);
           if (saved.report) return showReport(saved);
           showSaved(saved);
         } catch (err) {
           error.textContent = err.message;
           save.disabled = false;
+          save.replaceChildren(`Save ${rowsText(data.rows)}`);
         }
       });
       result.replaceChildren(
-        h('div', { class: 'alert good' }, h('div', {}, h('div', { class: 'title' }, data.rows === 1 ? 'The row looks right.' : `All ${money(data.rows)} rows look right.`), h('div', { class: 'sub' }, 'Nothing is saved until you press Save.'))),
+        h(
+          'div',
+          { class: 'banner good' },
+          h('span', { class: 'banner-icon' }, icon('check')),
+          h('div', {}, h('div', { class: 'title' }, data.rows === 1 ? 'The row looks right.' : `All ${money(data.rows)} rows look right.`), h('div', { class: 'sub' }, 'Nothing is saved until you press Save.')),
+        ),
         h('div', { class: 'actions' }, save),
       );
       return;
     }
     const bad = data.report.filter((r) => r.errors.length);
+    const good = data.rows - data.rowsWithErrors;
     result.replaceChildren(
       h(
         'div',
-        { class: 'alert bad' },
-        h('div', {}, h('div', { class: 'title' }, `${money(data.rowsWithErrors)} of ${rowsText(data.rows)} ${data.rowsWithErrors === 1 ? 'has' : 'have'} problems. Nothing was saved.`), h('div', { class: 'sub' }, 'Fix these rows in Excel, save the file, then choose it again.')),
+        { class: 'banner bad' },
+        h('span', { class: 'banner-icon' }, icon('alert')),
+        h(
+          'div',
+          {},
+          h('div', { class: 'title' }, `${money(data.rowsWithErrors)} of ${rowsText(data.rows)} ${data.rowsWithErrors === 1 ? 'needs' : 'need'} fixing. Nothing was saved.`),
+          h('div', { class: 'sub' }, 'Fix these rows in Excel, save the file, then drop it here again.'),
+        ),
       ),
+      h('div', { class: 'counts' }, h('span', { class: 'pill on' }, `${money(good)} right`), h('span', { class: 'pill off' }, `${money(data.rowsWithErrors)} to fix`)),
       h(
         'div',
         { class: 'table-wrap' },
         h(
           'table',
           {},
-          h('thead', {}, h('tr', {}, h('th', { scope: 'col', class: 'num' }, 'Row'), h('th', { scope: 'col' }, 'First column'), h('th', { scope: 'col' }, 'Problems'))),
-          h('tbody', {}, bad.map((r) => h('tr', {}, h('td', { class: 'num' }, r.row), h('td', {}, Object.values(r.values)[0] || ''), h('td', { class: 'wrap' }, r.errors.map((e, i) => [i ? h('br') : null, e]))))),
+          h('thead', {}, h('tr', {}, h('th', { scope: 'col', class: 'num' }, 'Excel row'), h('th', { scope: 'col' }, 'First column'), h('th', { scope: 'col' }, 'What to fix'))),
+          h(
+            'tbody',
+            {},
+            bad.map((r) =>
+              h('tr', {}, h('td', { class: 'num' }, r.row), h('td', {}, Object.values(r.values)[0] || h('span', { class: 'muted' }, '(empty)')), h('td', { class: 'wrap' }, h('ul', { class: 'problems' }, r.errors.map((e) => h('li', {}, e))))),
+            ),
+          ),
         ),
       ),
     );
   };
 
-  const check = async () => {
+  checkButton.addEventListener('click', async () => {
     error.textContent = '';
     result.replaceChildren();
-    if (!file.files[0]) {
+    if (!picked) {
       error.textContent = 'Please choose the filled Excel file first.';
       return;
     }
-    checkButton.disabled = true;
+    busy(checkButton, 'Checking…');
     try {
-      showReport(await sendFile(`/import/${chosen.kind}/check`, file.files[0]));
+      showReport(await sendFile(`/import/${chosen.kind}/check`, picked));
     } catch (err) {
       error.textContent = err.message;
     } finally {
-      checkButton.disabled = false;
+      checkButton.disabled = !picked;
+      checkButton.replaceChildren(icon('check'), 'Check the file');
     }
-  };
-  checkButton.addEventListener('click', check);
-  file.addEventListener('change', () => result.replaceChildren());
+  });
+
+  stepFile.append(h('div', { class: 'step-body' }, h('div', { class: 'step-title' }, 'Choose the filled file'), drop, input));
+  stepCheck.append(
+    h('div', { class: 'step-body' }, h('div', { class: 'step-title' }, 'Check, then save'), h('div', { class: 'sub' }, 'Checking saves nothing. If every row is right, a Save button appears.'), h('div', { class: 'actions' }, checkButton), error, result),
+  );
 
   main.append(
-    h('div', { class: 'head' }, h('div', {}, h('h1', {}, 'Import from Excel'), h('div', { class: 'muted' }, 'Add many customers, products, balances or stock at once.'))),
-    h('div', { class: 'choices' }, mine.map((i) => h('a', { href: `#/import?kind=${i.kind}`, class: i === chosen ? 'button chosen' : 'button' }, i.title))),
+    h('div', { class: 'head' }, h('div', {}, h('h1', {}, 'Import from Excel'), h('div', { class: 'muted' }, 'Add many customers, products, balances or stock at once. Do them in this order.'))),
     h(
       'div',
-      { class: 'card' },
-      h('div', { class: 'title' }, chosen.title),
-      h('div', { class: 'sub' }, chosen.sub),
-      h('ol', { class: 'steps' }, h('li', {}, 'Download the template and fill it in. The second sheet says how.'), h('li', {}, 'Choose the filled file and press Check. Nothing is saved yet.'), h('li', {}, 'If every row looks right, press Save.')),
-      h('div', { class: 'actions' }, template),
-      h('label', { for: 'import-file' }, 'Filled Excel file'),
-      file,
-      h('div', { class: 'actions' }, checkButton),
-      error,
-      result,
+      { class: 'kinds' },
+      mine.map((i, n) =>
+        h(
+          'a',
+          { href: `#/import?kind=${i.kind}`, class: i === chosen ? 'kind chosen' : 'kind', 'aria-current': i === chosen ? 'page' : null },
+          h('span', { class: 'kind-num' }, String(n + 1)),
+          h('span', {}, h('span', { class: 'title' }, i.title), h('span', { class: 'sub' }, i.sub)),
+        ),
+      ),
+    ),
+    h(
+      'div',
+      { class: 'card import-card' },
+      h('h2', { class: 'import-title' }, chosen.title),
+      h(
+        'ol',
+        { class: 'stepper' },
+        h('li', { class: 'step' }, h('div', { class: 'step-body' }, h('div', { class: 'step-title' }, 'Download the template'), h('div', { class: 'sub' }, 'Fill it in Excel. The second sheet says what goes in each column.'), h('div', { class: 'actions' }, template))),
+        stepFile,
+        stepCheck,
+      ),
     ),
   );
 }
