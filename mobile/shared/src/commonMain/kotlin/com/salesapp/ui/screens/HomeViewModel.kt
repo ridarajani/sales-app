@@ -355,13 +355,14 @@ internal fun tilesFor(
             returnsTile(),
             ledgerTile(),
             tripsTile(tripsSub, tripsCount),
+            reportsTile(),
             alertsTile(alertsSub, alertsCount),
             more(),
         )
         "warehouse" -> listOf(
             tile(Res.string.tile_jobs, Res.string.tile_nothing_waiting, AppIcons.Box),
-            ordersTile(),
             loadingTile(loadingCount),
+            ordersTile(),
             tile(Res.string.tile_receive_stock, Res.string.tile_receive_stock_sub, AppIcons.Box, ReceiveStockRoute),
             tile(Res.string.tile_stock, Res.string.tile_stock_warehouse_sub, AppIcons.Box, StockRoute),
             expiringTile(expiringSub),
@@ -420,9 +421,11 @@ internal fun tilesFor(
         else -> listOf(more())
     }
     // The Reports square waits until the server has said this person has reports to open, and the
-    // Targets square is only for those who may set them.
+    // Targets square is only for those who may set them. Squares with no screen yet (opens == null)
+    // are hidden, so nobody taps a square that only says "coming soon".
     return tiles.filterNot {
-        (it.labelRes == Res.string.tile_reports && !hasReports) ||
+        it.opens == null ||
+            (it.labelRes == Res.string.tile_reports && !hasReports) ||
             (it.labelRes == Res.string.tile_targets && !canSetTargets)
     }
 }

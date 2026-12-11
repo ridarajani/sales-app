@@ -131,7 +131,7 @@ private fun CompanyFormPreview() {
                 title = "Lucky Ventures",
                 name = "Lucky Ventures",
                 tpin = "1234567",
-                vat = "16.5",
+                vat = "17.5",
                 phone = "0991234567",
                 email = "office@example.com",
                 address = "Plot 12, Area 47, Lilongwe",
