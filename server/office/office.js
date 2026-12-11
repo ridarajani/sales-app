@@ -50,6 +50,53 @@ const svg = (tag, attrs = {}, ...children) => {
   for (const c of children) el.append(c instanceof Node ? c : String(c));
   return el;
 };
+// A small outline icon. Each entry is a list of SVG path strings on a 24 x 24 grid.
+const ICONS = {
+  download: ['M12 4v11', 'M7 10l5 5 5-5', 'M5 20h14'],
+  upload: ['M12 16V5', 'M7 10l5-5 5 5', 'M5 20h14'],
+  file: ['M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z', 'M14 3v5h5', 'M9 13l2 2 4-4'],
+  check: ['M5 12l5 5 9-10'],
+  alert: ['M12 8v5', 'M12 16.5v.5', 'M10.3 3.9L2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z'],
+  home: ['M4 11l8-7 8 7', 'M6 9.5V20h12V9.5', 'M10 20v-5h4v5'],
+  bell: ['M6 16V11a6 6 0 0 1 12 0v5l2 2H4z', 'M10 20a2 2 0 0 0 4 0'],
+  search: ['M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z', 'M20 20l-4-4'],
+  chart: ['M4 20h16', 'M7 16v-5', 'M12 16V6', 'M17 16v-8'],
+  store: ['M4 9l1.5-5h13L20 9', 'M4 9a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0', 'M5 11v9h14v-9', 'M10 20v-5h4v5'],
+  box: ['M12 3l8 4.5v9L12 21l-8-4.5v-9z', 'M4 7.5l8 4.5 8-4.5', 'M12 12v9'],
+  truck: ['M3 6h11v10H3z', 'M14 10h4l3 3v3h-7', 'M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z', 'M17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z'],
+  users: ['M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', 'M2 21v-1a6 6 0 0 1 12 0v1', 'M16 3.5a4 4 0 0 1 0 7', 'M22 21v-1a6 6 0 0 0-4-5.6'],
+  inbox: ['M3 13l3-8h12l3 8', 'M3 13v6h18v-6', 'M3 13h5l1 3h6l1-3h5'],
+  logout: ['M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3', 'M10 17l-5-5 5-5', 'M5 12h11'],
+  menu: ['M4 6h16', 'M4 12h16', 'M4 18h16'],
+  back: ['M15 5l-7 7 7 7'],
+  arrow: ['M9 5l7 7-7 7'],
+  money: ['M3 7h18v10H3z', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', 'M6 10v4', 'M18 10v4'],
+};
+const icon = (name) =>
+  svg('svg', { viewBox: '0 0 24 24', class: 'icon', 'aria-hidden': 'true', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, ...ICONS[name].map((d) => svg('path', { d })));
+const initials = (name) =>
+  String(name ?? '')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0].toUpperCase())
+    .join('') || '?';
+const avatar = (name) => h('span', { class: 'avatar', 'aria-hidden': 'true' }, initials(name));
+// A page title, with an optional round back button and a line under it.
+const pageHead = ({ title, sub, back, side }) =>
+  h(
+    'div',
+    { class: 'head' },
+    h(
+      'div',
+      { class: 'head-main' },
+      back ? h('a', { class: 'back', href: back[0], 'aria-label': `Back to ${back[1]}`, title: `Back to ${back[1]}` }, icon('back')) : null,
+      h('div', {}, h('h1', {}, title), sub ? h('div', { class: 'muted' }, sub) : null),
+    ),
+    side ?? null,
+  );
+const searchBox = (input) => h('div', { class: 'searchbox' }, icon('search'), input);
+
 const money = (n) => Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 });
 const dateText = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '');
 const phoneText = (p) => (p && /^0\d{9}$/.test(p) ? `${p.slice(0, 4)} ${p.slice(4, 7)} ${p.slice(7)}` : p || '');
@@ -98,7 +145,9 @@ function signInPage(root) {
   const form = h(
     'form',
     { class: 'signin' },
+    h('div', { class: 'brand-mark big', 'aria-hidden': 'true' }, 'S'),
     h('h1', {}, 'Sales Office'),
+    h('p', { class: 'muted' }, 'Sign in with your phone number and PIN.'),
     h('label', { for: 'phone' }, 'Phone number'),
     phone,
     h('label', { for: 'pin' }, 'PIN'),
@@ -126,46 +175,67 @@ function signInPage(root) {
       button.disabled = false;
     }
   });
-  root.replaceChildren(form);
+  root.replaceChildren(h('div', { class: 'signin-page' }, form));
   phone.focus();
 }
 
 // ---- Layout ----
 
-function navLinks() {
-  const links = [['#/', 'Dashboard'], ['#/alerts', 'Alerts'], ['#/search', 'Search']];
-  if (state.catalogue?.groups.length) links.push(['#/reports', 'Reports']);
-  links.push(['#/customers', 'Customers'], ['#/products', 'Products'], ['#/vehicles', 'Vehicles']);
-  if (STAFF_VIEWERS.includes(state.me.role)) links.push(['#/staff', 'Staff']);
-  if (OUTBOX_VIEWERS.includes(state.me.role)) links.push(['#/unread-sales', 'Unread trip sales']);
-  if (myImports().length) links.push(['#/import', 'Import from Excel']);
-  return links;
+// The menu, in sections. Each link: address, words, icon.
+function navSections() {
+  const overview = [['#/', 'Dashboard', 'home'], ['#/alerts', 'Alerts', 'bell'], ['#/search', 'Search', 'search']];
+  if (state.catalogue?.groups.length) overview.push(['#/reports', 'Reports', 'chart']);
+  const lists = [['#/customers', 'Customers', 'store'], ['#/products', 'Products', 'box'], ['#/vehicles', 'Vehicles', 'truck']];
+  if (STAFF_VIEWERS.includes(state.me.role)) lists.push(['#/staff', 'Staff', 'users']);
+  const tools = [];
+  if (OUTBOX_VIEWERS.includes(state.me.role)) tools.push(['#/unread-sales', 'Unread trip sales', 'inbox']);
+  if (myImports().length) tools.push(['#/import', 'Import from Excel', 'upload']);
+  return [
+    ['Overview', overview],
+    ['Lists', lists],
+    ['Tools', tools],
+  ].filter(([, links]) => links.length);
 }
 
 function shell(root, active, content) {
+  const signOut = h('button', { class: 'icon-button', type: 'button', title: 'Sign out', 'aria-label': 'Sign out' }, icon('logout'));
+  signOut.addEventListener('click', async () => {
+    await api('/auth/logout', { method: 'POST' }).catch(() => {});
+    signedOut();
+  });
+  const brand = h('div', { class: 'brand' }, h('span', { class: 'brand-mark', 'aria-hidden': 'true' }, 'S'), h('span', {}, 'Sales Office'));
   const nav = h(
     'nav',
-    { class: 'side' },
-    h('div', { class: 'brand' }, 'Sales Office'),
-    navLinks().map(([href, text]) => h('a', { href, class: active === href ? 'on' : null }, text)),
+    { class: 'side', 'aria-label': 'Menu' },
+    brand,
+    navSections().map(([title, links]) =>
+      h(
+        'div',
+        { class: 'nav-section' },
+        h('div', { class: 'nav-title' }, title),
+        links.map(([href, text, ic]) => h('a', { href, class: active === href ? 'on' : null, 'aria-current': active === href ? 'page' : null }, icon(ic), h('span', {}, text))),
+      ),
+    ),
     h(
       'div',
       { class: 'me' },
-      h('div', {}, h('div', { class: 'name' }, state.me.name), h('span', { class: 'pill' }, ROLE_LABELS[state.me.role] ?? state.me.role)),
-      h(
-        'button',
-        {
-          class: 'danger',
-          onclick: async () => {
-            await api('/auth/logout', { method: 'POST' }).catch(() => {});
-            signedOut();
-          },
-        },
-        'Sign out',
-      ),
+      avatar(state.me.name),
+      h('div', { class: 'me-text' }, h('div', { class: 'name' }, state.me.name), h('span', { class: 'pill' }, ROLE_LABELS[state.me.role] ?? state.me.role)),
+      signOut,
     ),
   );
-  root.replaceChildren(h('div', { class: 'shell' }, nav, h('main', {}, content)));
+  // On a narrow screen the menu slides in from the left.
+  const app = h('div', { class: 'shell' });
+  const menu = h('button', { class: 'icon-button', type: 'button', 'aria-label': 'Open the menu' }, icon('menu'));
+  menu.addEventListener('click', () => app.classList.toggle('menu-open'));
+  const scrim = h('div', { class: 'scrim', 'aria-hidden': 'true' });
+  scrim.addEventListener('click', () => app.classList.remove('menu-open'));
+  nav.addEventListener('click', (e) => {
+    if (e.target.closest('a')) app.classList.remove('menu-open');
+  });
+  const top = h('header', { class: 'topbar' }, menu, h('div', { class: 'brand' }, h('span', { class: 'brand-mark', 'aria-hidden': 'true' }, 'S'), h('span', {}, 'Sales Office')), avatar(state.me.name));
+  app.append(nav, scrim, h('div', { class: 'content' }, top, h('main', {}, content)));
+  root.replaceChildren(app);
 }
 
 // ---- Dashboard ----
@@ -174,13 +244,14 @@ async function dashboardPage(main) {
   const [d, a] = await Promise.all([api('/dashboard'), api('/alerts')]);
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-  main.append(h('div', { class: 'head' }, h('div', {}, h('h1', {}, `${greeting}, ${state.me.name.split(' ')[0]}`), h('div', { class: 'muted' }, dateText(new Date().toISOString())))));
+  const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  main.append(pageHead({ title: `${greeting}, ${state.me.name.split(' ')[0]}`, sub: today }));
   const urgent = a.alerts.filter((x) => x.severity !== 'info');
   if (urgent.length) {
     main.append(
       h('div', { class: 'alerts' }, urgent.slice(0, 3).map(alertCard)),
-      urgent.length > 3 ? h('p', {}, h('a', { href: '#/alerts' }, `See all ${money(a.alerts.length)} alerts`)) : null,
     );
+    if (urgent.length > 3) main.append(h('p', {}, h('a', { href: '#/alerts' }, `See all ${money(a.alerts.length)} alerts`)));
   }
   if (d.tiles.length === 0) main.append(h('p', { class: 'muted' }, 'There is nothing here for your job yet.'));
   main.append(
@@ -191,8 +262,8 @@ async function dashboardPage(main) {
         h(
           'a',
           { class: i === 0 ? 'tile first' : 'tile', href: `#/report/${t.report}?${new URLSearchParams({ from: t.from, to: t.to })}` },
-          h('div', { class: 'title' }, t.title),
-          h('div', { class: 'value' }, t.kind === 'money' ? `MWK ${money(t.value)}` : money(t.value)),
+          h('div', { class: 'tile-top' }, h('span', { class: 'chip' }, icon(t.kind === 'money' ? 'money' : 'chart')), h('div', { class: 'title' }, t.title)),
+          h('div', { class: 'value' }, t.kind === 'money' ? [h('span', { class: 'unit' }, 'MWK '), money(t.value)] : money(t.value)),
         ),
       ),
     ),
@@ -252,14 +323,14 @@ async function reportsPage(main) {
           h(
             'div',
             { class: 'cards' },
-            reports.map((r) => h('a', { class: 'card', href: `#/report/${r.key}` }, h('div', { class: 'title' }, r.title), h('div', { class: 'sub' }, r.description))),
+            reports.map((r) => h('a', { class: 'card link', href: `#/report/${r.key}` }, h('div', { class: 'card-text' }, h('div', { class: 'title' }, r.title), h('div', { class: 'sub' }, r.description)), icon('arrow'))),
           ),
         ];
       }),
     );
   };
   search.addEventListener('input', draw);
-  main.append(h('div', { class: 'head' }, h('h1', {}, 'Reports'), search), list);
+  main.append(pageHead({ title: 'Reports', sub: 'Pick a report to see it, or save it as Excel or PDF.', side: searchBox(search) }), list);
   draw();
   search.focus();
 }
@@ -341,6 +412,7 @@ async function reportPage(main, key, params) {
           }
         },
       },
+      icon('download'),
       format === 'xlsx' ? 'Save as Excel' : 'Save as PDF',
     );
 
@@ -368,12 +440,12 @@ async function reportPage(main, key, params) {
       show.disabled = false;
     }
   };
-  const form = h('form', {}, grid, h('div', { class: 'actions' }, show, download('xlsx'), download('pdf')));
+  const form = h('form', { class: 'card filters-card' }, grid, h('div', { class: 'actions' }, show, download('xlsx'), download('pdf')));
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     run();
   });
-  main.append(h('div', { class: 'head' }, h('div', {}, h('a', { href: '#/reports' }, '‹ Reports'), h('h1', {}, meta.title), h('div', { class: 'muted' }, meta.description))), form, error, picked, result);
+  main.append(pageHead({ title: meta.title, sub: meta.description, back: ['#/reports', 'Reports'] }), form, error, picked, result);
   if (meta.required.every((r) => fields[r]?.value)) await run();
 }
 
@@ -441,7 +513,8 @@ function alertCard(a) {
   return h(
     'div',
     { class: `alert ${a.severity}` },
-    h('div', {}, h('div', { class: 'title' }, a.title), h('div', { class: 'sub' }, a.detail)),
+    h('span', { class: 'alert-icon' }, icon(a.severity === 'info' ? 'bell' : 'alert')),
+    h('div', { class: 'grow' }, h('div', { class: 'title' }, a.title), h('div', { class: 'sub' }, a.detail)),
     link ? h('a', { class: 'button', href: link }, 'Open') : null,
   );
 }
@@ -449,8 +522,8 @@ function alertCard(a) {
 async function alertsPage(main) {
   const { alerts } = await api('/alerts');
   main.append(
-    h('div', { class: 'head' }, h('div', {}, h('h1', {}, 'Alerts'), h('div', { class: 'muted' }, 'Things that need attention for the companies you can see.'))),
-    alerts.length ? h('div', { class: 'alerts' }, alerts.map(alertCard)) : h('div', { class: 'table-wrap' }, h('div', { class: 'empty' }, 'No alerts. All is in order.')),
+    pageHead({ title: 'Alerts', sub: 'Things that need attention for the companies you can see.' }),
+    alerts.length ? h('div', { class: 'alerts' }, alerts.map(alertCard)) : emptyState('check', 'No alerts', 'All is in order.'),
   );
 }
 
@@ -475,7 +548,7 @@ async function searchPage(main, params) {
       if (mine !== asked) return;
       body.replaceChildren(
         ...(r.groups.length === 0
-          ? [h('div', { class: 'table-wrap' }, h('div', { class: 'empty' }, 'Nothing found. Try fewer letters.'))]
+          ? [emptyState('search', 'Nothing found', 'Try fewer letters.')]
           : r.groups.flatMap((g) => [
               h('h2', {}, g.title, ' ', h('span', { class: 'muted' }, g.count > g.items.length ? `${g.items.length} of ${money(g.count)}` : money(g.count))),
               h(
@@ -483,7 +556,7 @@ async function searchPage(main, params) {
                 { class: 'cards' },
                 g.items.map((it) => {
                   const href = g.key === 'customers' && canLedger ? `#/report/customer-ledger?${new URLSearchParams({ customer: it.id })}` : null;
-                  return h(href ? 'a' : 'div', { class: 'card', ...(href ? { href } : {}) }, h('div', { class: 'title' }, it.title), h('div', { class: 'sub' }, it.detail));
+                  return h(href ? 'a' : 'div', { class: href ? 'card link' : 'card', ...(href ? { href } : {}) }, h('div', { class: 'card-text' }, h('div', { class: 'title' }, it.title), h('div', { class: 'sub' }, it.detail)), href ? icon('arrow') : null);
                 }),
               ),
             ])),
@@ -496,7 +569,7 @@ async function searchPage(main, params) {
     clearTimeout(timer);
     timer = setTimeout(draw, 250);
   });
-  main.append(h('div', { class: 'head' }, h('h1', {}, 'Search')), box, error, body);
+  main.append(pageHead({ title: 'Search', sub: 'Find a shop, phone, order, invoice, vehicle or product.' }), h('div', { class: 'searchbox big' }, icon('search'), box), error, body);
   setTimeout(() => box.focus());
   return draw();
 }
@@ -507,9 +580,9 @@ async function searchPage(main, params) {
 async function unreadListPage(main) {
   const rows = await api('/outbox-problems');
   main.append(
-    h('div', { class: 'head' }, h('div', {}, h('h1', {}, 'Unread trip sales'), h('div', { class: 'muted' }, 'Sales a phone saved on a trip but could not read back. The trip cannot close until Admin clears them.'))),
+    pageHead({ title: 'Unread trip sales', sub: 'Sales a phone saved on a trip but could not read back. The trip cannot close until Admin clears them.' }),
     rows.length === 0
-      ? h('div', { class: 'table-wrap' }, h('div', { class: 'empty' }, 'Nothing here. Every phone could read its sales.'))
+      ? emptyState('check', 'Nothing here', 'Every phone could read its sales.')
       : h(
           'div',
           { class: 'table-wrap' },
@@ -541,7 +614,7 @@ async function unreadListPage(main) {
 async function unreadPage(main, id) {
   const p = await api(`/outbox-problems/${id}`);
   const error = h('p', { class: 'error', role: 'alert' });
-  const download = h('button', {}, 'Download the file');
+  const download = h('button', {}, icon('download'), 'Download the file');
   download.addEventListener('click', async () => {
     error.textContent = '';
     try {
@@ -565,7 +638,7 @@ async function unreadPage(main, id) {
     p.cleared ? ['Cleared', `${p.clearedBy} on ${dateText(p.clearedAt)}: ${p.clearNote}`] : null,
   ].filter(Boolean);
   main.append(
-    h('div', { class: 'head' }, h('div', {}, h('a', { href: '#/unread-sales' }, '‹ Unread trip sales'), h('h1', {}, `Unread sales on trip ${p.tripNumber}`))),
+    pageHead({ title: `Unread sales on trip ${p.tripNumber}`, back: ['#/unread-sales', 'Unread trip sales'] }),
     h('div', { class: 'card' }, facts.map(([k, v]) => h('div', { class: 'fact' }, h('label', {}, k), h('div', {}, v)))),
     h('div', { class: 'actions' }, download),
     error,
@@ -592,7 +665,7 @@ async function unreadPage(main, id) {
 
 // ---- Lists ----
 
-function listPage(main, title, { load, columns, searchable = true }) {
+function listPage(main, title, { load, columns, searchable = true, sub }) {
   const search = h('input', { class: 'search', type: 'search', placeholder: `Find ${title.toLowerCase()}`, 'aria-label': `Find ${title.toLowerCase()}` });
   const error = h('p', { class: 'error', role: 'alert' });
   const body = h('div');
@@ -602,7 +675,7 @@ function listPage(main, title, { load, columns, searchable = true }) {
       const rows = await load(search.value.trim());
       body.replaceChildren(
         rows.length === 0
-          ? h('div', { class: 'table-wrap' }, h('div', { class: 'empty' }, 'Nothing found.'))
+          ? emptyState('search', 'Nothing found', search.value ? 'Try fewer letters.' : null)
           : h(
               'div',
               { class: 'table-wrap' },
@@ -623,10 +696,12 @@ function listPage(main, title, { load, columns, searchable = true }) {
     clearTimeout(timer);
     timer = setTimeout(draw, 250);
   });
-  main.append(h('div', { class: 'head' }, h('h1', {}, title), searchable ? search : null), error, body);
+  main.append(pageHead({ title, sub, side: searchable ? searchBox(search) : null }), error, body);
   return draw();
 }
 
+const person = (name, ...extra) => h('span', { class: 'person' }, avatar(name), h('span', {}, name), extra);
+const emptyState = (ic, title, sub) => h('div', { class: 'empty' }, h('span', { class: 'empty-icon' }, icon(ic)), h('div', { class: 'title' }, title), sub ? h('div', { class: 'muted' }, sub) : null);
 const onOff = (active) => (active ? null : h('span', { class: 'pill off' }, 'Off'));
 const q = (path, search, extra = '') => `${path}?${new URLSearchParams({ ...(search ? { q: search } : {}), ...Object.fromEntries(new URLSearchParams(extra)) })}`;
 
@@ -634,9 +709,10 @@ async function customersPage(main) {
   const cat = await catalogue();
   const canLedger = cat.groups.some((g) => g.reports.some((r) => r.key === 'customer-ledger'));
   return listPage(main, 'Customers', {
+    sub: 'Every shop and supermarket you sell to.',
     load: (s) => api(q('/customers', s, 'includeInactive=true')),
     columns: [
-      ['Name', (c) => [c.name, ' ', onOff(c.active)]],
+      ['Name', (c) => person(c.name, onOff(c.active))],
       ['Channel', (c) => CHANNEL_LABELS[c.channel] ?? c.channel],
       ['Area', (c) => c.city || c.area],
       ['Phone', (c) => phoneText(c.phone)],
@@ -656,6 +732,7 @@ async function customersPage(main) {
 
 function productsPage(main) {
   return listPage(main, 'Products', {
+    sub: 'Every pack size, with its code.',
     load: (s) => api(q('/products', s, 'includeInactive=true')),
     columns: [
       ['Code', (p) => p.code],
@@ -670,6 +747,7 @@ function productsPage(main) {
 
 function vehiclesPage(main) {
   return listPage(main, 'Vehicles', {
+    sub: 'Trucks and vans, with their warehouse and usual driver.',
     searchable: false,
     load: () => api('/vehicles'),
     columns: [
@@ -683,13 +761,14 @@ function vehiclesPage(main) {
 
 function staffPage(main) {
   return listPage(main, 'Staff', {
+    sub: 'Everyone who uses the app.',
     load: async (s) => {
       const all = await api('/users');
       const t = s.toLowerCase();
       return all.filter((u) => !t || u.name.toLowerCase().includes(t) || u.phone.includes(t.replace(/\s/g, '')));
     },
     columns: [
-      ['Name', (u) => [u.name, ' ', onOff(u.active)]],
+      ['Name', (u) => person(u.name, onOff(u.active))],
       ['Job', (u) => h('span', { class: 'pill' }, ROLE_LABELS[u.role] ?? u.role)],
       ['Phone', (u) => phoneText(u.phone)],
       ['Companies', (u) => u.companies.map(companyName).join(', ')],
@@ -720,17 +799,6 @@ async function sendFile(path, file) {
 const rowsText = (n) => `${money(n)} ${n === 1 ? 'row' : 'rows'}`;
 const sizeText = (bytes) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 const isExcel = (f) => /\.xlsx$/i.test(f.name);
-
-// A small outline icon. Each entry is a list of SVG path strings on a 24 x 24 grid.
-const ICONS = {
-  download: ['M12 4v11', 'M7 10l5 5 5-5', 'M5 20h14'],
-  upload: ['M12 16V5', 'M7 10l5-5 5 5', 'M5 20h14'],
-  file: ['M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z', 'M14 3v5h5', 'M9 13l2 2 4-4'],
-  check: ['M5 12l5 5 9-10'],
-  alert: ['M12 8v5', 'M12 16.5v.5', 'M10.3 3.9L2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z'],
-};
-const icon = (name) =>
-  svg('svg', { viewBox: '0 0 24 24', class: 'icon', 'aria-hidden': 'true', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, ...ICONS[name].map((d) => svg('path', { d })));
 
 function importPage(main, params) {
   const mine = myImports();
@@ -870,7 +938,7 @@ function importPage(main, params) {
   const step = (n, title, sub, ...body) => h('li', { class: 'step' }, h('span', { class: 'step-num', 'aria-hidden': 'true' }, n), h('div', { class: 'step-body' }, h('div', { class: 'step-title' }, title), h('div', { class: 'sub' }, sub), body));
 
   main.append(
-    h('div', { class: 'head' }, h('div', {}, h('h1', {}, 'Import from Excel'), h('div', { class: 'muted' }, 'Add many customers, products, balances or stock at once. Do the lists in this order.'))),
+    pageHead({ title: 'Import from Excel', sub: 'Add many customers, products, balances or stock at once. Do the lists in this order.' }),
     h(
       'nav',
       { class: 'lists', 'aria-label': 'Lists to import' },
