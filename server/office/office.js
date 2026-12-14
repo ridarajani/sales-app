@@ -335,31 +335,58 @@ async function catalogue() {
   return state.catalogue;
 }
 
+// Each report section's icon on the Reports page.
+const GROUP_ICONS = { sales: 'chart', orders: 'file', delivery: 'truck', invoices: 'money', receivables: 'store', cash: 'money', stock: 'box', trips: 'truck', control: 'check' };
+
+// Reports whose words contain the text, for the search at the top.
+function findReports(cat, text) {
+  const q = text.trim().toLowerCase();
+  return cat.groups.flatMap((g) => g.reports.filter((r) => r.title.toLowerCase().includes(q) || r.description.toLowerCase().includes(q)).map((r) => ({ ...r, group: g })));
+}
+
+const reportRow = (r, g) =>
+  h(
+    'a',
+    { class: 'report-row', href: `#/report/${r.key}` },
+    h('span', { class: 'chip' }, icon(GROUP_ICONS[g.key] ?? 'chart')),
+    h('div', { class: 'card-text' }, h('div', { class: 'title' }, r.title), h('div', { class: 'sub' }, r.description)),
+    icon('arrow'),
+  );
+
 async function reportsPage(main) {
   const cat = await catalogue();
-  const search = h('input', { class: 'search', type: 'search', placeholder: 'Find a report', 'aria-label': 'Find a report' });
-  const list = h('div');
-  const draw = () => {
-    const q = search.value.trim().toLowerCase();
-    list.replaceChildren(
-      ...cat.groups.flatMap((g) => {
-        const reports = g.reports.filter((r) => !q || r.title.toLowerCase().includes(q) || r.description.toLowerCase().includes(q));
-        if (reports.length === 0) return [];
-        return [
-          h('h2', {}, g.title),
-          h(
-            'div',
-            { class: 'cards' },
-            reports.map((r) => h('a', { class: 'card link', href: `#/report/${r.key}` }, h('div', { class: 'card-text' }, h('div', { class: 'title' }, r.title), h('div', { class: 'sub' }, r.description)), icon('arrow'))),
-          ),
-        ];
-      }),
-    );
-  };
-  search.addEventListener('input', draw);
-  main.append(pageHead({ title: 'Reports', sub: 'Pick a report to see it, or save it as Excel or PDF.', side: searchBox(search) }), list);
-  draw();
-  search.focus();
+  const total = cat.groups.reduce((n, g) => n + g.reports.length, 0);
+  // Shortcuts to each section; the page scrolls to it.
+  const jump = h(
+    'div',
+    { class: 'jump', role: 'navigation', 'aria-label': 'Report sections' },
+    cat.groups.map((g) =>
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'jump-chip',
+          onclick: () => document.getElementById(`group-${g.key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+        },
+        icon(GROUP_ICONS[g.key] ?? 'chart'),
+        g.title,
+        h('span', { class: 'count' }, g.reports.length),
+      ),
+    ),
+  );
+  const sections = cat.groups.map((g) =>
+    h(
+      'section',
+      { class: 'report-group', id: `group-${g.key}` },
+      h('div', { class: 'group-head' }, h('h2', {}, g.title), h('span', { class: 'muted' }, g.reports.length === 1 ? '1 report' : `${g.reports.length} reports`)),
+      h('div', { class: 'report-list' }, g.reports.map((r) => reportRow(r, g))),
+    ),
+  );
+  main.append(
+    pageHead({ title: 'Reports', sub: `${total} reports. Open one to see it, or save it as Excel or PDF. To find one, type its name in the search at the top.` }),
+    jump,
+    ...sections,
+  );
 }
 
 async function pickLists(filters) {
@@ -374,6 +401,23 @@ function select(id, options, value, blank) {
     blank != null ? h('option', { value: '' }, blank) : null,
     options.map(([v, text]) => h('option', { value: String(v), selected: String(v) === String(value ?? '') ? true : null }, text)),
   );
+}
+
+// Quick date choices, in Malawi time (UTC+2).
+function quickRanges() {
+  const day = (d) => d.toISOString().slice(0, 10);
+  const now = new Date(Date.now() + 2 * 3_600_000);
+  const y = now.getUTCFullYear();
+  const m = now.getUTCMonth();
+  const monday = new Date(now);
+  monday.setUTCDate(now.getUTCDate() - ((now.getUTCDay() + 6) % 7));
+  return [
+    ['Today', day(now), day(now)],
+    ['This week', day(monday), day(now)],
+    ['This month', day(new Date(Date.UTC(y, m, 1))), day(now)],
+    ['Last month', day(new Date(Date.UTC(y, m - 1, 1))), day(new Date(Date.UTC(y, m, 0)))],
+    ['This year', `${y}-01-01`, day(now)],
+  ];
 }
 
 async function reportPage(main, key, params) {
@@ -460,19 +504,40 @@ async function reportPage(main, key, params) {
       if (fields.from && !fields.from.value && r.from > '2000-01-01') fields.from.value = r.from;
       if (fields.to && !fields.to.value) fields.to.value = r.to;
       picked.textContent = r.picked;
-      result.replaceChildren(table(r));
+      markQuick();
+      result.replaceChildren(totalsRow(r), table(r));
     } catch (err) {
       error.textContent = err.message;
     } finally {
       show.disabled = false;
     }
   };
-  const form = h('form', { class: 'card filters-card' }, grid, h('div', { class: 'actions' }, show, download('xlsx'), download('pdf')));
+  const quick = uses('dates')
+    ? h(
+        'div',
+        { class: 'quick', role: 'group', 'aria-label': 'Quick dates' },
+        quickRanges().map(([text, from, to]) =>
+          h('button', { type: 'button', 'data-from': from, 'data-to': to, onclick: () => ((fields.from.value = from), (fields.to.value = to), run()) }, text),
+        ),
+      )
+    : null;
+  // The quick date that matches the dates picked is shown as chosen.
+  const markQuick = () => {
+    if (!quick) return;
+    for (const b of quick.children) b.classList.toggle('on', b.dataset.from === fields.from.value && b.dataset.to === fields.to.value);
+  };
+  const form = h('form', { class: 'card filters-card' }, quick, grid, h('div', { class: 'actions' }, show));
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     run();
   });
-  main.append(pageHead({ title: meta.title, sub: meta.description, back: ['#/reports', 'Reports'] }), form, error, picked, result);
+  main.append(
+    pageHead({ title: meta.title, sub: meta.description, back: ['#/reports', 'Reports'], side: h('div', { class: 'head-actions' }, download('xlsx'), download('pdf')) }),
+    form,
+    error,
+    picked,
+    result,
+  );
   if (meta.required.every((r) => fields[r]?.value)) await run();
 }
 
@@ -483,6 +548,19 @@ function cell(c, v) {
   if (c.kind === 'percent') return `${v}%`;
   if (c.kind === 'date') return dateText(String(v));
   return String(v);
+}
+
+// The report's main totals as large figures above the table.
+function totalsRow(r) {
+  const has = (kind) => r.columns.filter((c) => c.kind === kind && c.key in r.totals);
+  // Money first, so the burgundy tile is an amount, not a count.
+  const cols = [...has('money'), ...has('int')].slice(0, 4);
+  if (r.rows.length === 0 || cols.length === 0) return '';
+  return h(
+    'div',
+    { class: 'totals' },
+    cols.map((c) => h('div', { class: 'total' }, h('div', { class: 'label' }, c.title), h('div', { class: 'value' }, c.kind === 'money' ? `MWK ${money(r.totals[c.key])}` : money(r.totals[c.key])))),
+  );
 }
 
 function table(r) {
@@ -558,7 +636,7 @@ async function alertsPage(main) {
 
 // Where each kind of search result opens, and its icon.
 const SEARCH_ICONS = { customers: 'store', orders: 'file', invoices: 'money', loadingPlans: 'truck', trips: 'truck', returns: 'back', products: 'box', staff: 'users' };
-const SEARCH_EXAMPLES = ['Shop name', 'Phone number', 'Order number', 'Invoice number', 'Vehicle plate', 'Product code'];
+const SEARCH_EXAMPLES = ['Report name', 'Shop name', 'Phone number', 'Order number', 'Invoice number', 'Vehicle plate', 'Product code'];
 
 async function searchPage(main) {
   const cat = await catalogue();
@@ -587,12 +665,23 @@ async function searchPage(main) {
     try {
       const r = await api(`/search?${new URLSearchParams({ q: text })}`);
       if (mine !== asked) return;
-      const total = r.groups.reduce((n, g) => n + g.count, 0);
+      // Reports whose name matches come first, so the one search box also finds reports.
+      const reports = findReports(cat, text);
+      const total = r.groups.reduce((n, g) => n + g.count, 0) + reports.length;
+      const reportGroup = reports.length
+        ? h(
+            'section',
+            { class: 'result-group' },
+            h('div', { class: 'result-head' }, h('span', { class: 'chip' }, icon('chart')), h('span', { class: 'result-title' }, 'Reports'), h('span', { class: 'pill' }, money(reports.length))),
+            h('div', { class: 'result-list' }, reports.map((rep) => reportRow(rep, rep.group))),
+          )
+        : null;
       body.replaceChildren(
-        ...(r.groups.length === 0
+        ...(total === 0
           ? [emptyState('search', `Nothing found for “${text}”`, 'Check the spelling, or try fewer letters.')]
           : [
               h('p', { class: 'muted result-count' }, `${money(total)} ${total === 1 ? 'result' : 'results'} for “${text}”`),
+              reportGroup,
               ...r.groups.map((g) =>
                 h(
                   'section',
