@@ -317,6 +317,42 @@ button.wide { min-height: 48px; min-width: 220px; }
 .fact label { margin: 0 0 2px; }
 form.card { margin-top: 16px; }
 
+/* Reports list */
+.jump { position: sticky; top: 68px; z-index: 5; display: flex; gap: 8px; overflow-x: auto; margin: 0 -4px 8px; padding: 8px 4px 12px; background: linear-gradient(var(--bg) 80%, transparent); scrollbar-width: none; }
+.jump::-webkit-scrollbar { display: none; }
+.jump-chip { flex: none; min-height: 38px; padding: 0 14px; gap: 7px; border-radius: 999px; font-size: 14px; font-weight: 500; }
+.jump-chip .icon { width: 16px; height: 16px; color: var(--muted); }
+.jump-chip:hover { border-color: var(--accent); color: var(--accent); }
+.jump-chip:hover .icon { color: var(--accent); }
+.count { min-width: 22px; padding: 1px 7px; border-radius: 999px; font-size: 12px; font-weight: 600; text-align: center; background: var(--bg); color: var(--muted); }
+.report-group { margin-bottom: 22px; scroll-margin-top: 130px; }
+.group-head { display: flex; align-items: baseline; gap: 10px; margin: 0 4px 10px; }
+.group-head h2 { margin: 0; font-size: 17px; color: var(--ink); text-transform: none; letter-spacing: -.01em; font-weight: 700; }
+.group-head .muted { font-size: 13px; }
+.report-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+.report-row { display: flex; align-items: center; gap: 14px; padding: 14px 18px; min-height: 68px; color: var(--ink); text-decoration: none; border-bottom: 1px solid var(--line); box-shadow: 1px 0 0 var(--line); transition: background .12s; }
+.report-row:hover { background: var(--accent-soft); text-decoration: none; }
+.report-row .title { font-weight: 600; }
+.report-row .sub { font-size: 13px; color: var(--muted); line-height: 1.4; }
+.report-row > .icon { color: var(--line-strong); transition: transform .15s, color .15s; }
+.report-row:hover > .icon { color: var(--accent); transform: translateX(2px); }
+.report-row:hover .chip { background: var(--card); color: var(--accent); }
+.result-list .report-row { box-shadow: none; }
+.result-list .report-row:last-child { border-bottom: 0; }
+
+/* Report: quick dates and totals */
+.quick { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.quick button { min-height: 36px; padding: 0 14px; border-radius: 999px; font-size: 14px; font-weight: 500; box-shadow: none; }
+.quick button.on { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
+.head-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.totals { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.total { padding: 14px 16px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+.total:first-child { background: linear-gradient(135deg, #7a1f35 0%, #9b2c47 100%); border-color: transparent; color: #fff; }
+.total .label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.total:first-child .label { color: rgba(255, 255, 255, .8); }
+.total .value { margin-top: 4px; font-size: 22px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.picked { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+
 /* Report */
 .filters-card { margin-bottom: 8px; }
 .filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0 14px; align-items: end; }
@@ -357,12 +393,14 @@ tbody tr:hover { background: var(--bg); }
   .tile { min-height: 104px; padding: 14px; }
   .tile .value { font-size: 20px; }
   .card.import { padding: 18px; }
+  .jump { top: 60px; }
+  .report-list { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
 @media print {
-  nav.side, .topbar, .actions, .filters, .filters-card, .scrim { display: none !important; }
+  nav.side, .topbar, .actions, .filters, .filters-card, .scrim, .head-actions, .quick { display: none !important; }
   .shell { display: block; }
   main { padding: 0; }
   .table-wrap { max-height: none; overflow: visible; border: 0; box-shadow: none; }
